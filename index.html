@@ -3,15 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>IdeaHub — лента идей</title>
+  <title>IdeasAndExecution</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="navbar">
-    <div class="logo">Idea<span>Hub</span></div>
+    <div class="logo" id="logoHome">
+      <div class="logo-mark">IE</div>
+      <span class="logo-text">Ideas<span>And</span>Execution</span>
+    </div>
     <div class="nav-actions">
-      <span class="nav-user" id="userEmail"></span>
-      <button class="btn btn-ghost" id="logoutBtn">Выйти</button>
+      <div class="notif-wrap">
+        <button class="icon-btn" id="notifBtn" title="Уведомления">🔔<span class="notif-badge" id="notifBadge" style="display:none;"></span></button>
+        <div class="notif-panel" id="notifPanel" style="display:none;">
+          <h4>Уведомления</h4>
+          <div id="notifList"></div>
+        </div>
+      </div>
+      <button class="icon-btn" id="themeToggle" title="Сменить тему">🌙</button>
+      <button class="nav-user" id="userBtn" title="Мой профиль">
+        <span class="avatar-sm" id="userAvatar">?</span>
+        <span class="name" id="userEmail"></span>
+      </button>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">Выйти</button>
     </div>
   </header>
 
@@ -20,16 +34,69 @@
       <h2>💡 Поделись идеей</h2>
       <input type="text" id="ideaTitle" placeholder="Название идеи" maxlength="80" />
       <textarea id="ideaDesc" placeholder="Опиши идею: что делать, для кого, зачем…" maxlength="800"></textarea>
-      <div class="compose-footer">
-        <span style="font-size:12px;color:var(--muted);" id="charCount">0 / 800</span>
+
+      <div class="tag-row">
+        <input type="text" class="tag-input" id="tagInput" placeholder="Теги через запятую: React, Node.js…" maxlength="120" />
+      </div>
+      <div class="suggested-tags" id="suggestedTags"></div>
+
+      <div class="compose-footer" style="margin-top:12px;">
+        <span class="char-counter" id="charCount">0 / 800</span>
         <button class="btn btn-primary" id="publishBtn">Опубликовать</button>
       </div>
     </section>
+
+    <input type="text" class="search-input" id="searchInput" placeholder="🔍 Поиск по идеям и тегам…" />
+
+    <div class="feed-toolbar">
+      <div class="filter-group">
+        <button class="chip active" data-filter="all">Все</button>
+        <button class="chip" data-filter="open">Свободные</button>
+        <button class="chip" data-filter="progress">В работе</button>
+        <button class="chip" data-filter="done">Реализованные</button>
+      </div>
+      <select class="sort-select" id="sortSelect">
+        <option value="new">Новые</option>
+        <option value="likes">По лайкам</option>
+        <option value="comments">Обсуждаемые</option>
+      </select>
+    </div>
 
     <section id="feed">
       <p class="empty">Загружаем идеи…</p>
     </section>
   </main>
+
+  <!-- Модалка решения -->
+  <div class="modal-overlay" id="solutionModal" style="display:none;">
+    <div class="modal">
+      <h3>🚀 Поделись решением</h3>
+      <p class="modal-sub" id="modalIdeaTitle"></p>
+      <div class="field">
+        <label>Ссылка на репозиторий / демо</label>
+        <input type="url" id="solutionUrl" placeholder="https://github.com/..." />
+      </div>
+      <div class="field">
+        <label>Комментарий автору (необязательно)</label>
+        <textarea id="solutionNote" placeholder="Что сделал, какие технологии использовал…"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="cancelSolution">Отмена</button>
+        <button class="btn btn-success" id="submitSolution">Отправить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка быстрого просмотра профиля -->
+  <div class="modal-overlay" id="profileModal" style="display:none;">
+    <div class="modal">
+      <div id="profilePreviewBody"></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="closeProfileModal">Закрыть</button>
+        <button class="btn btn-primary" id="openFullProfile">Открыть профиль</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="js/feed.js"></script>
 </body>
