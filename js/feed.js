@@ -17,19 +17,27 @@ let solutionTargetId = null;
 let previewTargetUid = null;
 let unsubFeed = null;
 
+// ---------- SVG иконки (inline) ----------
+const ICONS = {
+  heart: `<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
+  comment: `<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+  check: `<svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`,
+  rocket: `<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>`,
+  x: `<svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  link: `<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
+  send: `<svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`
+};
+
 // ---------- Тема ----------
 const savedTheme = localStorage.getItem('theme') || 'light';
 document.documentElement.setAttribute('data-theme', savedTheme);
-updateThemeIcon(savedTheme);
 
 $('themeToggle').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme');
   const next = cur === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('theme', next);
-  updateThemeIcon(next);
 });
-function updateThemeIcon(t) { $('themeToggle').textContent = t === 'dark' ? '☀️' : '🌙'; }
 
 // ---------- Auth ----------
 onAuthStateChanged(auth, async (user) => {
@@ -43,9 +51,8 @@ onAuthStateChanged(auth, async (user) => {
 async function loadCurrentUserProfile() {
   const ref = doc(db, 'users', currentUser.uid);
   const snap = await getDoc(ref);
-  if (snap.exists()) {
-    currentUserProfile = snap.data();
-  } else {
+  if (snap.exists()) currentUserProfile = snap.data();
+  else {
     currentUserProfile = { displayName: currentUser.email.split('@')[0], email: currentUser.email };
     await updateDoc(ref, currentUserProfile).catch(() => {});
   }
@@ -54,7 +61,6 @@ async function loadCurrentUserProfile() {
 }
 
 $('logoutBtn').addEventListener('click', () => signOut(auth));
-
 $('logoHome').addEventListener('click', () => location.href = 'index.html');
 $('userBtn').addEventListener('click', () => location.href = 'profile.html');
 
@@ -64,7 +70,7 @@ const tagsEl = $('suggestedTags');
 SUGGESTED.forEach(tag => {
   const btn = document.createElement('button');
   btn.className = 'suggested-tag';
-  btn.textContent = '+' + tag;
+  btn.textContent = '+ ' + tag;
   btn.addEventListener('click', () => {
     const cur = $('tagInput').value.trim();
     const list = cur ? cur.split(',').map(s => s.trim()).filter(Boolean) : [];
@@ -84,7 +90,6 @@ $('publishBtn').addEventListener('click', async () => {
   const desc = $('ideaDesc').value.trim();
   const rawTags = $('tagInput').value.trim();
   const tags = rawTags ? rawTags.split(',').map(t => t.trim()).filter(Boolean).slice(0, 5) : [];
-
   if (!title || !desc) return alert('Заполни название и описание');
 
   $('publishBtn').disabled = true;
@@ -95,24 +100,18 @@ $('publishBtn').addEventListener('click', async () => {
       authorName: currentUserProfile.displayName,
       authorUid: currentUser.uid,
       createdAt: serverTimestamp(),
-      likes: [],
-      takers: [],
-      solution: null,
-      commentCount: 0
+      likes: [], takers: [], solution: null, commentCount: 0
     });
     $('ideaTitle').value = '';
     $('ideaDesc').value = '';
     $('tagInput').value = '';
     $('charCount').textContent = '0 / 800';
-    showToast('Идея опубликована ✨');
-  } catch (e) {
-    alert('Ошибка публикации: ' + e.message);
-  } finally {
-    $('publishBtn').disabled = false;
-  }
+    showToast('Идея опубликована');
+  } catch (e) { alert('Ошибка: ' + e.message); }
+  finally { $('publishBtn').disabled = false; }
 });
 
-// ---------- Filters / search / sort ----------
+// ---------- Filters ----------
 document.querySelectorAll('.chip').forEach(chip => {
   chip.addEventListener('click', () => {
     document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
@@ -149,7 +148,6 @@ function renderFeed() {
   feed.innerHTML = '';
 
   let list = [...allIdeas];
-
   if (currentFilter === 'open') list = list.filter(i => !i.solution && !(i.takers?.length));
   else if (currentFilter === 'progress') list = list.filter(i => !i.solution && i.takers?.length > 0);
   else if (currentFilter === 'done') list = list.filter(i => i.solution);
@@ -163,14 +161,11 @@ function renderFeed() {
     );
   }
 
-  if (currentSort === 'likes') {
-    list.sort((a, b) => (b.likes?.length || 0) - (a.likes?.length || 0));
-  } else if (currentSort === 'comments') {
-    list.sort((a, b) => (b.commentCount || 0) - (a.commentCount || 0));
-  }
+  if (currentSort === 'likes') list.sort((a, b) => (b.likes?.length || 0) - (a.likes?.length || 0));
+  else if (currentSort === 'comments') list.sort((a, b) => (b.commentCount || 0) - (a.commentCount || 0));
 
   if (!list.length) {
-    feed.innerHTML = '<p class="empty">Пока нет идей. Будь первым! 🚀</p>';
+    feed.innerHTML = '<p class="empty">Пока нет идей. Будь первым!</p>';
     return;
   }
   list.forEach(data => feed.appendChild(renderIdea(data)));
@@ -187,24 +182,41 @@ function renderIdea(data) {
 
   const likes = data.likes || [];
   const liked = likes.includes(currentUser.uid);
-  const likesCount = likes.length;
-  const takersCount = data.takers?.length || 0;
-  const alreadyTaking = data.takers?.includes(currentUser.uid);
+  const takers = data.takers || [];
+  const takersCount = takers.length;
+  const alreadyTaking = takers.includes(currentUser.uid);
   const isDone = !!data.solution;
   const isAuthor = data.authorUid === currentUser.uid;
 
   const statusClass = isDone ? 'status-done' : (takersCount ? 'status-progress' : 'status-open');
-  const statusText = isDone ? '✓ Реализовано' : (takersCount ? '⚙ В работе' : '● Свободна');
+  const statusText = isDone ? 'Реализовано' : (takersCount ? 'В работе' : 'Свободна');
 
   const tagsHtml = (data.tags || []).map(t => `<span class="tag-badge">${escapeHtml(t)}</span>`).join('');
 
   const solutionBox = isDone ? `
     <div class="solution-box">
-      <div class="solution-title">🚀 Решение от исполнителя</div>
+      <div class="solution-title">${ICONS.check} Решение исполнителя</div>
       ${data.solution.url ? `<div><a href="${escapeHtml(data.solution.url)}" target="_blank" rel="noopener">${escapeHtml(data.solution.url)}</a></div>` : ''}
       ${data.solution.note ? `<div style="margin-top:6px;">${escapeHtml(data.solution.note)}</div>` : ''}
     </div>
   ` : '';
+
+  // Кнопка "Я реализую" только если не автор и ещё не взял
+  const takeBtnHtml = (!isDone && !isAuthor)
+    ? (alreadyTaking
+        ? `<button class="btn btn-danger btn-xs" data-action="leave">
+             ${ICONS.x} Отказаться
+           </button>`
+        : `<button class="btn btn-soft btn-xs" data-action="take">
+             ${ICONS.check} Я реализую
+           </button>`)
+    : '';
+
+  const solutionBtnHtml = (!isDone && (alreadyTaking || isAuthor))
+    ? `<button class="btn btn-success btn-xs" data-action="solution">
+         ${ICONS.rocket} Поделиться решением
+       </button>`
+    : '';
 
   el.innerHTML = `
     <div class="idea-header">
@@ -222,31 +234,24 @@ function renderIdea(data) {
     ${solutionBox}
     <div class="idea-actions">
       <button class="like-btn ${liked ? 'liked' : ''}" data-action="like">
-        <span class="heart">${liked ? '❤️' : '🤍'}</span>
+        <span class="heart">${ICONS.heart}</span>
         <span>${likesCount}</span>
       </button>
-      <button class="btn btn-ghost btn-sm" data-action="comments">
-        💬 ${data.commentCount || 0}
+      <button class="like-btn" data-action="comments">
+        ${ICONS.comment} ${data.commentCount || 0}
       </button>
-      ${!isDone ? `
-        <button class="btn btn-soft btn-sm" data-action="take" ${alreadyTaking && !isAuthor ? 'disabled' : ''}>
-          ${alreadyTaking ? '✓ Ты в деле' : 'Я реализую'}
-        </button>
-      ` : ''}
-      ${!isDone && (alreadyTaking || isAuthor) ? `
-        <button class="btn btn-success btn-sm" data-action="solution">🚀 Поделиться решением</button>
-      ` : ''}
+      ${takeBtnHtml}
+      ${solutionBtnHtml}
     </div>
     <div class="comments-section" style="display:none;" data-comments>
       <div class="comment-list" data-comment-list></div>
       <div class="comment-form">
         <input type="text" class="comment-input" placeholder="Написать комментарий…" maxlength="300" />
-        <button class="comment-submit">→</button>
+        <button class="comment-submit">${ICONS.send}</button>
       </div>
     </div>
   `;
 
-  // Автор -> быстрый просмотр профиля
   el.querySelector('.author-link').addEventListener('click', (e) => {
     const uid = e.currentTarget.dataset.uid;
     if (uid) openProfilePreview(uid);
@@ -258,12 +263,11 @@ function renderIdea(data) {
     const likedNow = btn.classList.contains('liked');
     btn.disabled = true;
     try {
-      const ideaRef = doc(db, 'ideas', data.id);
-      await updateDoc(ideaRef, {
+      await updateDoc(doc(db, 'ideas', data.id), {
         likes: likedNow ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
       });
       if (!likedNow && !isAuthor) {
-        await addNotification(data.authorUid, 'like', `${currentUserProfile.displayName} лайкнул(а) твою идею «${data.title}»`, data.id);
+        await addNotification(data.authorUid, 'like', `${currentUserProfile.displayName} лайкнул(а) идею «${data.title}»`, data.id);
       }
     } catch (err) { alert(err.message); }
     finally { btn.disabled = false; }
@@ -276,8 +280,20 @@ function renderIdea(data) {
       takeBtn.disabled = true;
       try {
         await updateDoc(doc(db, 'ideas', data.id), { takers: arrayUnion(currentUser.uid) });
-        await addNotification(data.authorUid, 'take', `${currentUserProfile.displayName} взял(а) твою идею «${data.title}» в работу`, data.id);
+        await addNotification(data.authorUid, 'take', `${currentUserProfile.displayName} взял(а) идею «${data.title}» в работу`, data.id);
       } catch (err) { alert(err.message); takeBtn.disabled = false; }
+    });
+  }
+
+  // Leave (отказаться)
+  const leaveBtn = el.querySelector('[data-action="leave"]');
+  if (leaveBtn) {
+    leaveBtn.addEventListener('click', async () => {
+      leaveBtn.disabled = true;
+      try {
+        await updateDoc(doc(db, 'ideas', data.id), { takers: arrayRemove(currentUser.uid) });
+        showToast('Ты отказался от идеи');
+      } catch (err) { alert(err.message); leaveBtn.disabled = false; }
     });
   }
 
@@ -285,7 +301,7 @@ function renderIdea(data) {
   const solBtn = el.querySelector('[data-action="solution"]');
   if (solBtn) solBtn.addEventListener('click', () => openSolutionModal(data));
 
-  // Comments toggle
+  // Comments
   const commentsBtn = el.querySelector('[data-action="comments"]');
   const commentsSection = el.querySelector('[data-comments]');
   const commentListEl = el.querySelector('[data-comment-list]');
@@ -313,11 +329,9 @@ function renderIdea(data) {
         authorName: currentUserProfile.displayName,
         createdAt: serverTimestamp()
       });
-      await updateDoc(doc(db, 'ideas', data.id), {
-        commentCount: (data.commentCount || 0) + 1
-      });
+      await updateDoc(doc(db, 'ideas', data.id), { commentCount: (data.commentCount || 0) + 1 });
       if (!isAuthor) {
-        await addNotification(data.authorUid, 'comment', `${currentUserProfile.displayName} прокомментировал(а) идею «${data.title}»`, data.id);
+        await addNotification(data.authorUid, 'comment', `${currentUserProfile.displayName} прокомментировал(а) «${data.title}»`, data.id);
       }
       commentInput.value = '';
       await loadComments(data.id, commentListEl);
@@ -403,9 +417,7 @@ function loadNotifications() {
       div.innerHTML = `<div class="dot"></div><div style="flex:1;">${escapeHtml(n.text)}<div style="font-size:11px;color:var(--muted);margin-top:3px;">${t}</div></div>`;
       listEl.appendChild(div);
     });
-  }, (err) => {
-    console.warn('notif error', err);
-  });
+  }, (err) => console.warn('notif error', err));
 }
 
 $('notifBtn').addEventListener('click', async () => {
@@ -413,7 +425,6 @@ $('notifBtn').addEventListener('click', async () => {
   const isHidden = panel.style.display === 'none';
   panel.style.display = isHidden ? 'block' : 'none';
   if (isHidden) {
-    // пометить как прочитанные
     try {
       const q = query(collection(db, 'notifications'), where('toUid', '==', currentUser.uid), where('read', '==', false));
       const snap = await getDocs(q);
@@ -429,21 +440,18 @@ document.addEventListener('click', (e) => {
 async function openProfilePreview(uid) {
   previewTargetUid = uid;
   const body = $('profilePreviewBody');
-  body.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);">Загрузка профиля…</div>';
+  body.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);">Загрузка…</div>';
   $('profileModal').style.display = 'flex';
-
   try {
     const [userSnap, ideasSnap, solSnap] = await Promise.all([
       getDoc(doc(db, 'users', uid)),
       getDocs(query(collection(db, 'ideas'), where('authorUid', '==', uid))),
       getDocs(query(collection(db, 'ideas'), where('solution.byUid', '==', uid)))
     ]);
-
     const u = userSnap.exists() ? userSnap.data() : { displayName: 'Пользователь', email: '' };
     const ideasCount = ideasSnap.size;
     const solsCount = solSnap.size;
     const likesReceived = ideasSnap.docs.reduce((s, d) => s + (d.data().likes?.length || 0), 0);
-
     body.innerHTML = `
       <div class="profile-preview-header">
         <div class="profile-avatar">${(u.displayName || '?')[0].toUpperCase()}</div>
@@ -495,7 +503,6 @@ $('submitSolution').addEventListener('click', async () => {
   const url = $('solutionUrl').value.trim();
   const note = $('solutionNote').value.trim();
   if (!url) return alert('Добавь ссылку на репозиторий или демо');
-
   $('submitSolution').disabled = true;
   try {
     const idea = allIdeas.find(i => i.id === solutionTargetId);
@@ -509,17 +516,16 @@ $('submitSolution').addEventListener('click', async () => {
       }
     });
     if (idea && idea.authorUid !== currentUser.uid) {
-      await addNotification(idea.authorUid, 'solution',
-        `${currentUserProfile.displayName} реализовал(а) твою идею «${idea.title}»`, idea.id);
+      await addNotification(idea.authorUid, 'solution', `${currentUserProfile.displayName} реализовал(а) «${idea.title}»`, idea.id);
     }
     $('solutionModal').style.display = 'none';
     solutionTargetId = null;
-    showToast('Решение отправлено 🚀');
+    showToast('Решение отправлено');
   } catch (e) { alert('Ошибка: ' + e.message); }
   finally { $('submitSolution').disabled = false; }
 });
 
-// ---------- Toast & Helpers ----------
+// ---------- Helpers ----------
 function showToast(msg) {
   const t = document.createElement('div');
   t.className = 'toast';
