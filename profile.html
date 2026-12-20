@@ -1,64 +1,12 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Профиль — IdeasAndExecution</title>
-  <link rel="stylesheet" href="css/style.css" />
-</head>
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f7f9"><title>Профиль — IdeasAndExecution</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"></head>
 <body>
-  <header class="navbar">
-    <div class="logo" id="logoHome">
-      <div class="logo-mark">IE</div>
-      <span class="logo-text">Ideas<span>And</span>Execution</span>
-    </div>
-    <div class="nav-actions">
-      <button class="icon-btn" id="themeToggle" title="Сменить тему">
-        <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-      </button>
-      <button class="icon-btn" id="logoutBtn" title="Выйти">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-      </button>
-    </div>
-  </header>
-
-  <main class="container">
-    <section class="profile-header-card" id="profileHeader">
-      <p class="empty">Загрузка…</p>
-    </section>
-
-    <h3 class="section-title">
-      <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-      Идеи автора
-    </h3>
-    <section id="userIdeas"><p class="empty">Загрузка…</p></section>
-
-    <h3 class="section-title">
-      <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-      Реализованные идеи
-    </h3>
-    <section id="userSolutions"><p class="empty">Загрузка…</p></section>
-  </main>
-
-  <div class="modal-overlay" id="editModal" style="display:none;">
-    <div class="modal">
-      <h3>Редактировать профиль</h3>
-      <p class="modal-sub">Имя и описание видны другим пользователям</p>
-      <div class="field">
-        <label>Имя</label>
-        <input type="text" id="editName" maxlength="40" />
-      </div>
-      <div class="field">
-        <label>О себе</label>
-        <textarea id="editBio" maxlength="200" placeholder="Пара слов о себе…"></textarea>
-      </div>
-      <div class="modal-actions">
-        <button class="btn btn-fill" id="cancelEdit">Отмена</button>
-        <button class="btn btn-primary" id="saveEdit">Сохранить</button>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="js/profile.js"></script>
-</body>
-</html>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html" id="logoHome"><span class="brand-mark">IE</span><span>Ideas<span class="brand-accent">And</span>Execution</span></a><div></div><div class="top-actions"><button class="icon-btn" id="themeToggle" title="Сменить тему" aria-label="Сменить тему"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button><button class="icon-btn" id="logoutBtn" title="Выйти" aria-label="Выйти"><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg></button></div></div></header>
+<main class="container">
+<section class="profile-header-card" id="profileHeader"><p class="empty">Загрузка профиля…</p></section>
+<h3 class="section-title">Опубликованные идеи</h3><section id="userIdeas"><p class="empty">Загрузка…</p></section>
+<h3 class="section-title">Реализованные проекты</h3><section id="userSolutions"><p class="empty">Загрузка…</p></section>
+</main>
+<div class="modal-overlay" id="editModal" style="display:none"><div class="modal"><h3>Редактировать профиль</h3><p class="modal-sub">Имя и описание видны другим пользователям</p><div class="field"><label>Имя</label><input id="editName" type="text" maxlength="40"></div><div class="field"><label>О себе</label><textarea id="editBio" maxlength="200" placeholder="Пара слов о себе…"></textarea></div><div class="modal-actions"><button class="btn btn-fill" id="cancelEdit">Отмена</button><button class="btn btn-primary" id="saveEdit">Сохранить</button></div></div></div>
+<script type="module" src="js/profile.js"></script>
+</body></html>

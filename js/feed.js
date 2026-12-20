@@ -3,7 +3,7 @@ import { onAuthStateChanged, signOut }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
   collection, addDoc, onSnapshot, query, orderBy, serverTimestamp,
-  doc, updateDoc, setDoc, arrayUnion, arrayRemove, getDoc, getDocs, where, limit
+  doc, updateDoc, setDoc, arrayUnion, arrayRemove, getDoc, getDocs, where, limit, increment, deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +15,7 @@ let currentSort = 'new';
 let searchTerm = '';
 let solutionTargetId = null;
 let previewTargetUid = null;
+let editTargetIdea = null;
 let unsubFeed = null;
 
 // ---------- SVG иконки (inline) ----------
@@ -58,6 +59,7 @@ async function loadCurrentUserProfile() {
   }
   $('userEmail').textContent = currentUserProfile.displayName;
   $('userAvatar').textContent = (currentUserProfile.displayName || '?')[0].toUpperCase();
+  if ($('composeAvatar')) $('composeAvatar').textContent = (currentUserProfile.displayName || '?')[0].toUpperCase();
 }
 
 $('logoutBtn').addEventListener('click', () => signOut(auth));
@@ -112,9 +114,9 @@ $('publishBtn').addEventListener('click', async () => {
 });
 
 // ---------- Filters ----------
-document.querySelectorAll('.chip').forEach(chip => {
+document.querySelectorAll('[data-filter]').forEach(chip => {
   chip.addEventListener('click', () => {
-    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('[data-filter]').forEach(c => c.classList.remove('active'));
     chip.classList.add('active');
     currentFilter = chip.dataset.filter;
     renderFeed();
@@ -186,9 +188,9 @@ function renderFeed() {
 
   if (searchTerm) {
     list = list.filter(i =>
-      i.title.toLowerCase().includes(searchTerm) ||
-      i.description.toLowerCase().includes(searchTerm) ||
-      (i.tags || []).some(t => t.toLowerCase().includes(searchTerm)) ||
+      String(i.title || '').toLowerCase().includes(searchTerm) ||
+      String(i.description || '').toLowerCase().includes(searchTerm) ||
+      (i.tags || []).some(t => String(t).toLowerCase().includes(searchTerm)) ||
       (i.authorName || '').toLowerCase().includes(searchTerm)
     );
   }
@@ -221,7 +223,7 @@ function renderIdea(data) {
   const isAuthor = data.authorUid === currentUser.uid;
 
   const statusClass = isDone ? 'status-done' : (takersCount ? 'status-progress' : 'status-open');
-  const statusText = isDone ? 'Реализовано' : (takersCount ? 'В работе' : 'Свободна');
+  const statusText = isDone ? 'Реализовано' : (takersCount ? 'В работе' : 'Ищет команду');
 
   const tagsHtml = (data.tags || []).map(t => `<span class="tag-badge">${escapeHtml(t)}</span>`).join('');
 
@@ -250,6 +252,11 @@ function renderIdea(data) {
        </button>`
     : '';
 
+  const ownerActionsHtml = isAuthor ? `
+    <button class="btn btn-fill btn-xs" data-action="edit-idea">Редактировать</button>
+    <button class="btn btn-danger btn-xs" data-action="delete-idea">Удалить</button>
+  ` : '';
+
   el.innerHTML = `
     <div class="idea-header">
       <div>
@@ -267,18 +274,19 @@ function renderIdea(data) {
     <div class="idea-actions">
       <button class="like-btn ${liked ? 'liked' : ''}" data-action="like">
         <span class="heart">${ICONS.heart}</span>
-        <span>${likesCount}</span>
+        <span>${likes.length}</span>
       </button>
       <button class="like-btn" data-action="comments">
         ${ICONS.comment} ${data.commentCount || 0}
       </button>
       ${takeBtnHtml}
       ${solutionBtnHtml}
+      ${ownerActionsHtml}
     </div>
     <div class="comments-section" style="display:none;" data-comments>
       <div class="comment-list" data-comment-list></div>
       <div class="comment-form">
-        <input type="text" class="comment-input" placeholder="Написать комментарий…" maxlength="300" />
+        <textarea class="comment-input" rows="1" placeholder="Написать комментарий… (Enter — отправить, Shift + Enter — новая строка)" maxlength="300"></textarea>
         <button class="comment-submit">${ICONS.send}</button>
       </div>
     </div>
@@ -333,6 +341,18 @@ function renderIdea(data) {
   const solBtn = el.querySelector('[data-action="solution"]');
   if (solBtn) solBtn.addEventListener('click', () => openSolutionModal(data));
 
+  const editIdeaBtn = el.querySelector('[data-action="edit-idea"]');
+  if (editIdeaBtn) editIdeaBtn.addEventListener('click', () => openEditIdeaModal(data));
+  const deleteIdeaBtn = el.querySelector('[data-action="delete-idea"]');
+  if (deleteIdeaBtn) deleteIdeaBtn.addEventListener('click', async () => {
+    if (!confirm('Удалить эту идею? Это действие нельзя отменить.')) return;
+    deleteIdeaBtn.disabled = true;
+    try {
+      await deleteDoc(doc(db, 'ideas', data.id));
+      showToast('Публикация удалена');
+    } catch (err) { alert('Не удалось удалить идею: ' + err.message); deleteIdeaBtn.disabled = false; }
+  });
+
   // Comments
   const commentsBtn = el.querySelector('[data-action="comments"]');
   const commentsSection = el.querySelector('[data-comments]');
@@ -368,7 +388,7 @@ function renderIdea(data) {
         authorName: currentUserProfile.displayName,
         createdAt: serverTimestamp()
       });
-      await updateDoc(doc(db, 'ideas', data.id), { commentCount: (data.commentCount || 0) + 1 });
+      await updateDoc(doc(db, 'ideas', data.id), { commentCount: increment(1) });
       if (!isAuthor) {
         await addNotification(data.authorUid, 'comment', `${currentUserProfile.displayName} прокомментировал(а) «${data.title}»`, data.id);
       }
@@ -396,14 +416,24 @@ async function loadComments(ideaId, container) {
       const div = document.createElement('div');
       div.className = 'comment';
       div.innerHTML = `
-        <div class="comment-avatar">${(c.authorName || '?')[0].toUpperCase()}</div>
+        <div class="comment-avatar">${escapeHtml((c.authorName || '?')[0].toUpperCase())}</div>
         <div class="comment-content">
-          <button class="comment-author" data-uid="${escapeHtml(c.authorUid)}">${escapeHtml(c.authorName || 'аноним')}</button>
-          <div class="comment-text">${escapeHtml(c.text)}</div>
+          <button class="comment-author" data-uid="${escapeHtml(c.authorUid || '')}">${escapeHtml(c.authorName || 'аноним')}</button>
+          <div class="comment-text">${escapeHtml(c.text || '')}</div>
         </div>
+        ${c.authorUid === currentUser.uid ? '<button class="comment-delete" type="button" title="Удалить комментарий">Удалить</button>' : ''}
       `;
       div.querySelector('.comment-author').addEventListener('click', (e) => {
         openProfilePreview(e.currentTarget.dataset.uid);
+      });
+      const deleteBtn = div.querySelector('.comment-delete');
+      if (deleteBtn) deleteBtn.addEventListener('click', async () => {
+        deleteBtn.disabled = true;
+        try {
+          await deleteDoc(doc(db, 'ideas', ideaId, 'comments', d.id));
+          await updateDoc(doc(db, 'ideas', ideaId), { commentCount: increment(-1) });
+          await loadComments(ideaId, container);
+        } catch (err) { alert('Не удалось удалить комментарий: ' + err.message); deleteBtn.disabled = false; }
       });
       container.appendChild(div);
     });
@@ -517,6 +547,40 @@ $('profileModal').addEventListener('click', (e) => {
 });
 $('openFullProfile').addEventListener('click', () => {
   if (previewTargetUid) location.href = `profile.html?uid=${previewTargetUid}`;
+});
+
+// ---------- Idea editing ----------
+function openEditIdeaModal(idea) {
+  editTargetIdea = idea.id;
+  $('editIdeaTitle').value = idea.title || '';
+  $('editIdeaDesc').value = idea.description || '';
+  $('editIdeaTags').value = (idea.tags || []).join(', ');
+  $('editIdeaModal').style.display = 'flex';
+}
+$('cancelEditIdea').addEventListener('click', () => {
+  $('editIdeaModal').style.display = 'none';
+  editTargetIdea = null;
+});
+$('editIdeaModal').addEventListener('click', (event) => {
+  if (event.target === $('editIdeaModal')) {
+    $('editIdeaModal').style.display = 'none';
+    editTargetIdea = null;
+  }
+});
+$('saveEditIdea').addEventListener('click', async () => {
+  const title = $('editIdeaTitle').value.trim();
+  const description = $('editIdeaDesc').value.trim();
+  const tags = $('editIdeaTags').value.split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 5);
+  if (!title || !description) return alert('Заполни название и описание идеи.');
+  if (!editTargetIdea) return;
+  $('saveEditIdea').disabled = true;
+  try {
+    await updateDoc(doc(db, 'ideas', editTargetIdea), { title, description, tags });
+    $('editIdeaModal').style.display = 'none';
+    editTargetIdea = null;
+    showToast('Изменения сохранены');
+  } catch (err) { alert('Не удалось сохранить изменения: ' + err.message); }
+  finally { $('saveEditIdea').disabled = false; }
 });
 
 // ---------- Solution modal ----------
