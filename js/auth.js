@@ -27,7 +27,7 @@ $('switchLink').addEventListener('click', (e) => {
   $('errorMsg').textContent = '';
 });
 
-const submitAuth = async () => {
+$('submitBtn').addEventListener('click', async () => {
   const email = $('email').value.trim();
   const password = $('password').value;
   $('errorMsg').textContent = '';
@@ -68,7 +68,4 @@ const submitAuth = async () => {
   } finally {
     $('submitBtn').disabled = false;
   }
-};
-$('submitBtn').addEventListener('click', submitAuth);
-$('password').addEventListener('keydown', (event) => { if (event.key === 'Enter') submitAuth(); });
-$('email').addEventListener('keydown', (event) => { if (event.key === 'Enter') $('password').focus(); });
+});

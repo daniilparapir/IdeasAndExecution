@@ -3,7 +3,7 @@ import { onAuthStateChanged, signOut }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
   collection, addDoc, onSnapshot, query, orderBy, serverTimestamp,
-  doc, updateDoc, arrayUnion, arrayRemove, getDoc, getDocs, where, limit, increment
+  doc, updateDoc, setDoc, arrayUnion, arrayRemove, getDoc, getDocs, where, limit
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
@@ -53,8 +53,7 @@ async function loadCurrentUserProfile() {
   const snap = await getDoc(ref);
   if (snap.exists()) currentUserProfile = snap.data();
   else {
-    currentUserProfile = { displayName: (currentUser.email || 'user').split('@')[0], email: currentUser.email || '', bio: '' };
-    const { setDoc } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+    currentUserProfile = { displayName: currentUser.email.split('@')[0], email: currentUser.email };
     await setDoc(ref, currentUserProfile, { merge: true }).catch(() => {});
   }
   $('userEmail').textContent = currentUserProfile.displayName;
@@ -139,34 +138,46 @@ function loadFeed() {
   unsubFeed = onSnapshot(q, (snap) => {
     allIdeas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderFeed();
-    updateDashboard();
   }, (err) => {
     $('feed').innerHTML = `<p class="empty">Ошибка загрузки: ${err.message}</p>`;
   });
 }
 
-function updateDashboard() {
-  const total = allIdeas.length;
-  const done = allIdeas.filter(i => !!i.solution).length;
-  const active = allIdeas.filter(i => !i.solution).length;
-  const set = (id, value) => { const el = $(id); if (el) el.textContent = value; };
-  set('totalIdeas', total); set('activeIdeas', active); set('doneIdeas', done);
-  const counts = new Map();
-  allIdeas.forEach(i => (i.tags || []).forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
-  const topics = $('popularTopics');
-  if (topics && counts.size) {
-    topics.innerHTML = [...counts.entries()].sort((a,b) => b[1]-a[1]).slice(0,8)
-      .map(([tag]) => `<button class="topic-pill" type="button" data-topic="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`).join('');
-    topics.querySelectorAll('[data-topic]').forEach(btn => btn.addEventListener('click', () => {
-      $('searchInput').value = btn.dataset.topic; searchTerm = btn.dataset.topic.toLowerCase(); renderFeed();
-      $('feed').scrollIntoView({behavior:'smooth', block:'start'});
-    }));
-  }
-}
-
 function renderFeed() {
   const feed = $('feed');
   feed.innerHTML = '';
+
+  // Community overview is derived from the same live Firestore snapshot.
+  const completed = allIdeas.filter(i => !!i.solution).length;
+  const active = allIdeas.filter(i => !i.solution && !(i.takers || []).length).length;
+  if ($('totalIdeas')) $('totalIdeas').textContent = allIdeas.length.toLocaleString('ru-RU');
+  if ($('activeIdeas')) $('activeIdeas').textContent = active.toLocaleString('ru-RU');
+  if ($('doneIdeas')) $('doneIdeas').textContent = completed.toLocaleString('ru-RU');
+
+  // Show the most frequently used tags and make them usable as search shortcuts.
+  const tagCounts = new Map();
+  allIdeas.forEach(i => (i.tags || []).forEach(t => {
+    const tag = String(t).trim();
+    if (tag) tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+  }));
+  const topics = [...tagCounts.entries()].sort((a,b) => b[1] - a[1]).slice(0, 8);
+  const topicsEl = $('popularTopics');
+  if (topicsEl) {
+    topicsEl.innerHTML = topics.length ? '' : '<span class="side-muted">Теги появятся после публикации идей.</span>';
+    topics.forEach(([tag]) => {
+      const button = document.createElement('button');
+      button.className = 'topic-pill';
+      button.type = 'button';
+      button.textContent = '#' + tag;
+      button.addEventListener('click', () => {
+        $('searchInput').value = tag;
+        searchTerm = tag.toLowerCase();
+        renderFeed();
+        $('feed').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      topicsEl.appendChild(button);
+    });
+  }
 
   let list = [...allIdeas];
   if (currentFilter === 'open') list = list.filter(i => !i.solution && !(i.takers?.length));
@@ -202,7 +213,6 @@ function renderIdea(data) {
   }) : '…';
 
   const likes = data.likes || [];
-  const likesCount = likes.length;
   const liked = likes.includes(currentUser.uid);
   const takers = data.takers || [];
   const takersCount = takers.length;
@@ -340,7 +350,14 @@ function renderIdea(data) {
     }
   });
 
-  const sendComment = async () => {
+  commentInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      commentSubmit.click();
+    }
+  });
+
+  commentSubmit.addEventListener('click', async () => {
     const text = commentInput.value.trim();
     if (!text) return;
     commentSubmit.disabled = true;
@@ -351,7 +368,7 @@ function renderIdea(data) {
         authorName: currentUserProfile.displayName,
         createdAt: serverTimestamp()
       });
-      await updateDoc(doc(db, 'ideas', data.id), { commentCount: increment(1) });
+      await updateDoc(doc(db, 'ideas', data.id), { commentCount: (data.commentCount || 0) + 1 });
       if (!isAuthor) {
         await addNotification(data.authorUid, 'comment', `${currentUserProfile.displayName} прокомментировал(а) «${data.title}»`, data.id);
       }
@@ -359,9 +376,7 @@ function renderIdea(data) {
       await loadComments(data.id, commentListEl);
     } catch (e) { alert(e.message); }
     finally { commentSubmit.disabled = false; }
-  };
-  commentSubmit.addEventListener('click', sendComment);
-  commentInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); sendComment(); } });
+  });
 
   return el;
 }
@@ -527,9 +542,6 @@ $('submitSolution').addEventListener('click', async () => {
   const url = $('solutionUrl').value.trim();
   const note = $('solutionNote').value.trim();
   if (!url) return alert('Добавь ссылку на репозиторий или демо');
-  let parsedUrl;
-  try { parsedUrl = new URL(url); } catch { return alert('Укажи корректную ссылку'); }
-  if (!['http:', 'https:'].includes(parsedUrl.protocol)) return alert('Разрешены только ссылки http и https');
   $('submitSolution').disabled = true;
   try {
     const idea = allIdeas.find(i => i.id === solutionTargetId);
