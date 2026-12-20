@@ -13,6 +13,7 @@ let allIdeas = [];
 let currentFilter = 'all';
 let currentSort = 'new';
 let searchTerm = '';
+let currentCategory = 'all';
 let solutionTargetId = null;
 let previewTargetUid = null;
 let editTargetIdea = null;
@@ -84,30 +85,37 @@ SUGGESTED.forEach(tag => {
 
 // ---------- Compose ----------
 $('ideaDesc').addEventListener('input', (e) => {
-  $('charCount').textContent = `${e.target.value.length} / 800`;
+  $('charCount').textContent = `${e.target.value.length} / 1200`;
 });
 
 $('publishBtn').addEventListener('click', async () => {
   const title = $('ideaTitle').value.trim();
   const desc = $('ideaDesc').value.trim();
   const rawTags = $('tagInput').value.trim();
-  const tags = rawTags ? rawTags.split(',').map(t => t.trim()).filter(Boolean).slice(0, 5) : [];
+  const tags = rawTags ? rawTags.split(',').map(t => t.trim()).filter(Boolean).slice(0, 8) : [];
+  const category = $('ideaCategory')?.value || 'other';
+  const technologies = $('ideaTech')?.value.trim() || '';
+  const desiredOutcome = $('ideaOutcome')?.value.trim() || '';
   if (!title || !desc) return alert('Заполни название и описание');
 
   $('publishBtn').disabled = true;
   try {
     await addDoc(collection(db, 'ideas'), {
-      title, description: desc, tags,
+      title, description: desc, tags, category, technologies, desiredOutcome,
       authorEmail: currentUser.email,
       authorName: currentUserProfile.displayName,
       authorUid: currentUser.uid,
       createdAt: serverTimestamp(),
-      likes: [], takers: [], solution: null, commentCount: 0
+      likes: [], takers: [], solution: null, implementationCount: 0,
+      status: 'open', commentCount: 0
     });
     $('ideaTitle').value = '';
     $('ideaDesc').value = '';
     $('tagInput').value = '';
-    $('charCount').textContent = '0 / 800';
+    if ($('ideaCategory')) $('ideaCategory').value = 'other';
+    if ($('ideaTech')) $('ideaTech').value = '';
+    if ($('ideaOutcome')) $('ideaOutcome').value = '';
+    $('charCount').textContent = '0 / 1200';
     showToast('Идея опубликована');
   } catch (e) { alert('Ошибка: ' + e.message); }
   finally { $('publishBtn').disabled = false; }
@@ -125,6 +133,11 @@ document.querySelectorAll('[data-filter]').forEach(chip => {
 
 $('searchInput').addEventListener('input', (e) => {
   searchTerm = e.target.value.toLowerCase().trim();
+  renderFeed();
+});
+
+$('categorySelect')?.addEventListener('change', (e) => {
+  currentCategory = e.target.value;
   renderFeed();
 });
 
@@ -150,8 +163,8 @@ function renderFeed() {
   feed.innerHTML = '';
 
   // Community overview is derived from the same live Firestore snapshot.
-  const completed = allIdeas.filter(i => !!i.solution).length;
-  const active = allIdeas.filter(i => !i.solution && !(i.takers || []).length).length;
+  const completed = allIdeas.filter(i => i.status === 'completed' || !!i.solution).length;
+  const active = allIdeas.filter(i => !i.solution && i.status !== 'completed' && !(i.takers || []).length).length;
   if ($('totalIdeas')) $('totalIdeas').textContent = allIdeas.length.toLocaleString('ru-RU');
   if ($('activeIdeas')) $('activeIdeas').textContent = active.toLocaleString('ru-RU');
   if ($('doneIdeas')) $('doneIdeas').textContent = completed.toLocaleString('ru-RU');
@@ -182,18 +195,21 @@ function renderFeed() {
   }
 
   let list = [...allIdeas];
-  if (currentFilter === 'open') list = list.filter(i => !i.solution && !(i.takers?.length));
-  else if (currentFilter === 'progress') list = list.filter(i => !i.solution && i.takers?.length > 0);
-  else if (currentFilter === 'done') list = list.filter(i => i.solution);
+  if (currentFilter === 'open') list = list.filter(i => !i.solution && i.status !== 'completed' && !(i.takers?.length) && !(i.implementationCount));
+  else if (currentFilter === 'progress') list = list.filter(i => !i.solution && i.status !== 'completed' && i.takers?.length > 0);
+  else if (currentFilter === 'done') list = list.filter(i => i.solution || i.status === 'completed' || i.implementationCount > 0);
 
   if (searchTerm) {
     list = list.filter(i =>
       String(i.title || '').toLowerCase().includes(searchTerm) ||
       String(i.description || '').toLowerCase().includes(searchTerm) ||
       (i.tags || []).some(t => String(t).toLowerCase().includes(searchTerm)) ||
+      String(i.category || '').toLowerCase().includes(searchTerm) ||
+      String(i.technologies || '').toLowerCase().includes(searchTerm) ||
       (i.authorName || '').toLowerCase().includes(searchTerm)
     );
   }
+  if (currentCategory !== 'all') list = list.filter(i => (i.category || 'other') === currentCategory);
 
   if (currentSort === 'likes') list.sort((a, b) => (b.likes?.length || 0) - (a.likes?.length || 0));
   else if (currentSort === 'comments') list.sort((a, b) => (b.commentCount || 0) - (a.commentCount || 0));
@@ -219,17 +235,21 @@ function renderIdea(data) {
   const takers = data.takers || [];
   const takersCount = takers.length;
   const alreadyTaking = takers.includes(currentUser.uid);
-  const isDone = !!data.solution;
+  const isDone = data.status === 'completed' || !!data.solution;
   const isAuthor = data.authorUid === currentUser.uid;
-
-  const statusClass = isDone ? 'status-done' : (takersCount ? 'status-progress' : 'status-open');
-  const statusText = isDone ? 'Реализовано' : (takersCount ? 'В работе' : 'Ищет команду');
+  const implementationCount = Number(data.implementationCount || 0);
+  const statusClass = isDone ? 'status-done' : (implementationCount ? 'status-done' : (takersCount ? 'status-progress' : 'status-open'));
+  const statusText = isDone ? 'Завершена' : (implementationCount ? 'Есть реализации' : (takersCount ? 'В разработке' : 'Открыта'));
+  const categoryLabels = { programming:'Программирование', web:'Веб-разработка', mobile:'Мобильные приложения', games:'Игры', '3d':'3D-моделирование', design:'UI/UX-дизайн', other:'Другие проекты' };
+  const categoryHtml = `<span class="category-pill">${escapeHtml(categoryLabels[data.category || 'other'] || 'Другие проекты')}</span>`;
+  const techHtml = data.technologies ? `<div class="idea-tech"><span>Технологии</span>${escapeHtml(data.technologies)}</div>` : '';
+  const outcomeHtml = data.desiredOutcome ? `<div class="idea-outcome"><strong>Результат:</strong> ${escapeHtml(data.desiredOutcome)}</div>` : '';
 
   const tagsHtml = (data.tags || []).map(t => `<span class="tag-badge">${escapeHtml(t)}</span>`).join('');
 
-  const solutionBox = isDone ? `
+  const legacySolutionBox = data.solution ? `
     <div class="solution-box">
-      <div class="solution-title">${ICONS.check} Решение исполнителя</div>
+      <div class="solution-title">${ICONS.check} Ранее опубликованная реализация</div>
       ${data.solution.url ? `<div><a href="${escapeHtml(data.solution.url)}" target="_blank" rel="noopener">${escapeHtml(data.solution.url)}</a></div>` : ''}
       ${data.solution.note ? `<div style="margin-top:6px;">${escapeHtml(data.solution.note)}</div>` : ''}
     </div>
@@ -248,7 +268,7 @@ function renderIdea(data) {
 
   const solutionBtnHtml = (!isDone && (alreadyTaking || isAuthor))
     ? `<button class="btn btn-success btn-xs" data-action="solution">
-         ${ICONS.rocket} Поделиться решением
+         ${ICONS.rocket} Добавить реализацию
        </button>`
     : '';
 
@@ -268,9 +288,14 @@ function renderIdea(data) {
       </div>
       <span class="status-badge ${statusClass}">${statusText}</span>
     </div>
-    ${tagsHtml ? `<div class="idea-tags">${tagsHtml}</div>` : ''}
+    <div class="idea-classification">${categoryHtml}${tagsHtml ? `<div class="idea-tags">${tagsHtml}</div>` : ''}</div>
     <div class="idea-body">${escapeHtml(data.description)}</div>
-    ${solutionBox}
+    ${techHtml}${outcomeHtml}
+    ${legacySolutionBox}
+    <section class="implementations-block" data-implementations>
+      <div class="implementations-heading"><strong>Реализации</strong><span>${implementationCount}</span></div>
+      <div class="implementations-list"><span class="side-muted">Загрузка реализаций…</span></div>
+    </section>
     <div class="idea-actions">
       <button class="like-btn ${liked ? 'liked' : ''}" data-action="like">
         <span class="heart">${ICONS.heart}</span>
@@ -398,7 +423,38 @@ function renderIdea(data) {
     finally { commentSubmit.disabled = false; }
   });
 
+  loadImplementations(data.id, el.querySelector('.implementations-list'));
+
   return el;
+}
+
+async function loadImplementations(ideaId, container) {
+  try {
+    const q = query(collection(db, 'ideas', ideaId, 'implementations'), orderBy('createdAt', 'desc'));
+    const snap = await getDocs(q);
+    container.innerHTML = '';
+    if (snap.empty) {
+      container.innerHTML = '<span class="side-muted">Пока нет опубликованных реализаций.</span>';
+      return;
+    }
+    snap.forEach(docSnap => {
+      const item = docSnap.data();
+      const card = document.createElement('article');
+      card.className = 'implementation-card';
+      const link = safeHttpUrl(item.url);
+      card.innerHTML = `<div class="implementation-author">${escapeHtml(item.byName || 'Участник')} <span>· ${item.createdAt?.toDate?.().toLocaleDateString('ru-RU') || 'недавно'}</span></div>
+        ${item.note ? `<p>${escapeHtml(item.note)}</p>` : ''}
+        ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Открыть результат ↗</a>` : ''}`;
+      container.appendChild(card);
+    });
+  } catch (err) {
+    container.innerHTML = `<span class="side-muted">Не удалось загрузить реализации: ${escapeHtml(err.message)}</span>`;
+  }
+}
+
+function safeHttpUrl(value) {
+  try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; }
+  catch { return ''; }
 }
 
 async function loadComments(ideaId, container) {
@@ -609,14 +665,16 @@ $('submitSolution').addEventListener('click', async () => {
   $('submitSolution').disabled = true;
   try {
     const idea = allIdeas.find(i => i.id === solutionTargetId);
+    if (!url || !safeHttpUrl(url)) throw new Error('Укажи корректную ссылку, начинающуюся с http:// или https://');
+    await addDoc(collection(db, 'ideas', solutionTargetId, 'implementations'), {
+      url: safeHttpUrl(url), note,
+      byUid: currentUser.uid,
+      byName: currentUserProfile.displayName,
+      createdAt: serverTimestamp()
+    });
     await updateDoc(doc(db, 'ideas', solutionTargetId), {
-      solution: {
-        url, note,
-        byUid: currentUser.uid,
-        byName: currentUserProfile.displayName,
-        byEmail: currentUser.email,
-        at: serverTimestamp()
-      }
+      implementationCount: increment(1),
+      status: 'has-implementations'
     });
     if (idea && idea.authorUid !== currentUser.uid) {
       await addNotification(idea.authorUid, 'solution', `${currentUserProfile.displayName} реализовал(а) «${idea.title}»`, idea.id);

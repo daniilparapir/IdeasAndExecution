@@ -1,69 +1,101 @@
-# IdeasAndExecution
+# IdeasAndExecution — Web
 
-Адаптивная социальная платформа для публикации идей, обсуждений и совместной реализации проектов. Проект использует статические HTML-страницы, CSS, JavaScript ES modules, Firebase Authentication и Cloud Firestore.
+IdeasAndExecution is a responsive web application for sharing ideas and collaborating on their implementation. This repository contains **one web application**: there are no separate Android or desktop application builds.
 
-## Что обновлено
+## Web-only scope
 
-- Главная страница теперь сразу открывает ленту идей — без презентационного лендинга.
-- Новый трёхколоночный desktop-интерфейс: навигация, рабочая лента и полезная боковая панель.
-- Переработаны верхняя панель, карточки идей, формы, фильтры, уведомления, модальные окна и профиль.
-- Адаптивная компоновка для ноутбуков, планшетов и смартфонов.
-- Светлая и тёмная темы с сохранением выбора в `localStorage`.
-- Поддержка `prefers-reduced-motion`.
-- Поиск по названию, описанию, тегам и имени автора без перезагрузки.
-- Фильтры по состоянию проекта и сортировка по новизне, лайкам и обсуждениям.
-- Статистика и популярные темы рассчитываются по полученным из Firestore публикациям; вымышленные профили и показатели не добавляются.
-- Сохранены существующие Firebase Authentication и Firestore коллекции.
-- Исправлена ошибка отображения лайков (`likesCount` не был определён).
-- Исправлено обновление счётчика комментариев: используется атомарный `increment`.
-- Добавлено удаление собственных комментариев.
-- В комментариях поддерживается Enter для отправки и Shift+Enter для переноса строки.
+- One HTML/CSS/JavaScript codebase.
+- Responsive layout for desktop browsers, tablets and mobile browsers.
+- Firebase Authentication and Cloud Firestore.
+- No Android package, native desktop wrapper, Electron or Capacitor build.
 
-## Текущие функции
+## Current web functionality
 
-- Email/Password регистрация и вход.
-- Создание идей с названием, описанием и тегами; редактирование и удаление собственных публикаций.
-- Live-лента Firestore.
-- Лайки и уведомления автору.
-- Комментарии и удаление своих комментариев.
-- Присоединение к идее и отказ от участия.
-- Публикация результата с URL и заметкой.
-- Просмотр профиля автора и редактирование собственного профиля.
-- Уведомления о действиях с идеями.
-- Поиск, фильтрация, сортировка и переход по популярным тегам.
+- Email/password registration and sign-in.
+- Live ideas feed from Firestore.
+- Idea publishing with title, description, category, technologies, desired outcome and tags.
+- Search, category filtering, status filtering and sorting.
+- Likes, comments, joining an idea and notifications.
+- Multiple implementation submissions per idea, stored separately under `ideas/{ideaId}/implementations`.
+- Legacy `solution` field remains readable for compatibility with existing posts.
+- User profiles and profile editing.
+- Light/dark theme.
 
-## Установка на сервер
+## Run locally
 
-1. Сделайте резервную копию текущего сайта.
-2. Распакуйте архив.
-3. Загрузите содержимое папки `IdeasAndExecution-main` в корень сайта, сохранив структуру `css/` и `js/`.
-4. Проверьте `js/firebase.js`. В архиве сохранена исходная Firebase-конфигурация проекта; заменяйте её только если разворачиваете приложение в другом Firebase-проекте.
-5. Настройте хостинг на HTTPS. ES-модули нельзя запускать напрямую через `file://`.
-6. В Firebase Console включите Authentication → Sign-in method → Email/Password.
-7. Убедитесь, что Firestore создан и его правила разрешают только необходимые операции авторизованным пользователям.
-8. Откройте `index.html` и проверьте регистрацию/вход, создание идеи, лайки, комментарии, участие и публикацию результата.
+Serve the project through an HTTPS-capable static host or a local web server. ES modules do not work reliably from `file://`.
 
-## Firestore: ожидаемая модель
+The project intentionally does not use a Node.js build pipeline. Firebase SDK modules are loaded from Google's CDN.
 
-- `users/{uid}` — `displayName`, `email`, `bio`, `createdAt`.
-- `ideas/{ideaId}` — `title`, `description`, `tags`, `authorUid`, `authorName`, `authorEmail`, `createdAt`, `likes` (массив UID), `takers` (массив UID), `solution` (объект или `null`), `commentCount`.
-- `ideas/{ideaId}/comments/{commentId}` — `text`, `authorUid`, `authorName`, `createdAt`.
-- `notifications/{notificationId}` — `toUid`, `type`, `text`, `ideaId`, `fromUid`, `fromName`, `read`, `createdAt`.
+## Firebase configuration
 
-### Важное о безопасности
+Check `js/firebase.js` before deployment. It contains the existing Firebase web configuration. Keep the same Firebase project to preserve current users and data.
 
-Архив не меняет Firestore Security Rules: действующие правила проекта неизвестны и автоматически ослаблять их нельзя. Перед публикацией проверьте, что правила:
-- разрешают чтение публикаций согласно выбранной модели доступа;
-- разрешают создание/изменение только авторизованным пользователям;
-- проверяют `authorUid` при изменении или удалении идеи;
-- разрешают удалять комментарий только его автору;
-- ограничивают создание уведомлений и изменение статуса/участников;
-- не позволяют пользователю менять чужие документы профиля.
+Enable:
+1. Firebase Authentication → Email/Password.
+2. Cloud Firestore.
+3. Firebase Storage only when the file-upload phase is implemented.
 
-Новые серверные коллекции или Cloud Functions для этого обновления не требуются. Полноценные подписки на авторов, закладки, личные сообщения, заявки с модерацией владельцем проекта и командные пространства не заявляются как реализованные: для них потребуется отдельное проектирование схемы и правил Firestore.
+## Firestore data model — current and planned
 
-## Проверки
+### Existing collections
 
-- JavaScript проверен Node.js `--check` для всех четырёх модулей.
-- HTML и CSS проверены структурно на наличие ключевых страниц и подключений.
-- Функциональная проверка с реальным Firebase требует доступа к проекту и тестового аккаунта; она не может быть подтверждена только локальным архивом.
+- `users/{uid}` — display name, email, bio, createdAt.
+- `ideas/{ideaId}` — author fields, title, description, tags, likes, takers, comments count, legacy solution.
+- `ideas/{ideaId}/comments/{commentId}` — comment content and author.
+- `notifications/{notificationId}` — recipient, actor, type, text, related idea and read state.
+
+### Added in this web phase
+
+`ideas/{ideaId}` also supports:
+- `category`: `programming | web | mobile | games | 3d | design | other`
+- `technologies`: free-text technology/tool list
+- `desiredOutcome`: expected result
+- `implementationCount`: number of submitted implementations
+- `status`: `open | in-progress | has-implementations | completed`
+
+Each implementation is a separate document:
+
+`ideas/{ideaId}/implementations/{implementationId}`
+
+Fields:
+- `byUid`
+- `byName`
+- `url` (HTTP/HTTPS only)
+- `note`
+- `createdAt`
+
+This avoids overwriting the result when several contributors implement the same idea. Existing `solution` objects remain visible as legacy data.
+
+## Security notes
+
+Do not deploy permissive Firestore rules. Existing production rules are not included in this archive and must be reviewed before enabling the new implementation writes. Rules should enforce:
+- authenticated reads/writes according to the product's visibility policy;
+- author-only edits/deletes for ideas;
+- author-only deletion of comments;
+- implementation documents can only be created by the authenticated contributor named in `byUid`;
+- implementation URLs must be HTTP/HTTPS;
+- counters and project status cannot be arbitrarily edited by clients;
+- profile updates are limited to the authenticated user's own document.
+
+For production-grade integrity, move counter updates and reputation awards to trusted Cloud Functions rather than trusting client-supplied values.
+
+## Development roadmap
+
+1. **Foundation and core ideas** — categories, project metadata, multiple implementation records, compatibility with existing data.
+2. **Project detail pages** — dedicated project route, progress timeline, reviews and owner selection of a preferred implementation.
+3. **Profiles and discovery** — skills, links, follow/unfollow and saved ideas.
+4. **Teams and task board** — invitations, roles, tasks and progress.
+5. **Messaging and notification center** — conversations, read states and event notifications.
+6. **Reputation and competitions** — verified contribution events, achievements, leaderboards and contests.
+7. **Moderation and security** — reports, blocks, admin workflows, Storage rules and abuse controls.
+8. **Personalization** — profile-synced themes, accent palettes, density and card preferences.
+
+Features listed in the roadmap are not represented as completed until their data model, UI and authorization rules are implemented and tested.
+
+## Validation performed for this phase
+
+- JavaScript syntax checked with `node --check`.
+- Direct DOM IDs referenced by `feed.js` checked against `index.html`.
+- Archive structure and relative stylesheet/script paths checked.
+- Live Firebase behavior still requires testing against the owner's Firebase project and its actual Security Rules.
